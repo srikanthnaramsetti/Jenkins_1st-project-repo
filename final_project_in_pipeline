@@ -1,0 +1,47 @@
+pipeline {
+    agent any
+    tools {
+        maven "mymaven"
+    }
+    stages {
+        stage ("CODE") {
+            steps {
+                git 'https://github.com/srikanthnaramsetti/one.git'
+            }
+          }
+          stage ("CAQ") {
+              steps {
+                  withSonarQubeEnv( "mysonar" ) {
+                          sh '''
+                              mvn sonar:sonar \
+                              -Dsonar.projectKey=myproject \
+                              -Dsonar.host.url=http://52.203.169.34:9000 \
+                              -Dsonar.login=2dbc4ca85e9277a9a33cf8b43b5c9505cc3dc6b2
+                           '''
+                }
+              }
+          }
+          stage ("Build") {
+              steps {
+                  sh 'mvn clean package'
+              }
+          }
+          stage ("Artifact") {
+              steps {
+                  nexusArtifactUploader artifacts: [[artifactId: 'myweb', classifier: '', file: 'target/myweb-8.7.1.war', type: 'war']], credentialsId: 'nexus', groupId: 'in.javahome', nexusUrl: '13.221.211.241:8081', nexusVersion: 'nexus3', protocol: 'http', repository: 'mynewrepo', version: '8.7.1'
+              }
+          }
+        stage ("Deployment") {
+            steps {
+                deploy adapters: [tomcat9(alternativeDeploymentContext: '', credentialsId: 'application', path: '', url: 'http://44.222.176.211:8080/')], contextPath: 'application', war: 'target/myweb-8.7.1.war'
+            }
+        }
+        post {
+            always {
+              mail to: 'srikanth143setti@gmail.com',
+              subject: "SUCCESS: ${env.JOB_NAME} #${env.BUILD_NUMBER}",
+              body: "*${currentBuild.currentResult}:* Job ${env.JOB_NAME} \n build ${env.BUILD_NUMBER} \n More info at: ${env.BUILD_URL}"
+            }
+        }
+    }
+}
